@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 //==============================================================================
-// File: reset_sync.sv
+// File: reset_sync.v
 // Description: Reset synchronizer - asynchronous assertion, synchronous
 //              de-assertion (Cummings FIFO1 paper sec. 5.5; Mills & Cummings,
 //              "Synchronous Resets? Asynchronous Resets?", SNUG 2002).
@@ -19,7 +19,7 @@ module reset_sync #(
 
     always @(posedge clk or negedge arst_n) begin
         if (!arst_n)
-            sync_reg <= '0;
+            sync_reg <= {STAGES{1'b0}};
         else
             sync_reg <= {sync_reg[STAGES-2:0], 1'b1};
     end

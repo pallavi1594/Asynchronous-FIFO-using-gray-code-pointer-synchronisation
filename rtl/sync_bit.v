@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 //==============================================================================
-// File: sync_bit.sv
+// File: sync_bit.v
 // Description: Single-bit multi-flop synchronizer (used for the req/ack
 //              handshake of the arbitrary-depth pointer transfer).
 //==============================================================================
@@ -18,7 +18,7 @@ module sync_bit #(
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n)
-            sync_reg <= '0;
+            sync_reg <= {STAGES{1'b0}};
         else
             sync_reg <= {sync_reg[STAGES-2:0], d};
     end

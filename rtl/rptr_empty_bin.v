@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 //==============================================================================
-// File: rptr_empty_bin.sv
+// File: rptr_empty_bin.v
 // Description: Read pointer and empty flag for ARBITRARY FIFO depth.
 //              Pointer = {wrap, addr}: addr counts 0..DEPTH-1, and the wrap
 //              bit toggles each time addr rolls over.
@@ -26,16 +26,18 @@ module rptr_empty_bin #(
     wire [ADDR_WIDTH:0]   rptr_next;
     wire                  rempty_val;
 
+    localparam [ADDR_WIDTH-1:0] LAST_ADDR = DEPTH - 1;
+
     assign raddr = addr;
 
     // Modulo-DEPTH increment with wrap toggle
     assign rptr_next = !inc                              ? rptr :
-                       (addr == ADDR_WIDTH'(DEPTH - 1))  ? {~wrap, {ADDR_WIDTH{1'b0}}} :
+                       (addr == LAST_ADDR)               ? {~wrap, {ADDR_WIDTH{1'b0}}} :
                                                            {wrap, addr + 1'b1};
 
     always @(posedge rclk or negedge rrst_n) begin
         if (!rrst_n)
-            rptr <= '0;
+            rptr <= {(ADDR_WIDTH+1){1'b0}};
         else
             rptr <= rptr_next;
     end

@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 //==============================================================================
-// File: rptr_empty.sv
+// File: rptr_empty.v
 // Description: Read pointer and empty flag generation with Gray code conversion
 //==============================================================================
 
@@ -29,9 +29,9 @@ module rptr_empty #(
     // Read pointer update
     always @(posedge rclk or negedge rrst_n) begin
         if (!rrst_n) begin
-            rbin <= '0;
-            rptr <= '0;
-            rptr_gray <= '0;
+            rbin <= {(ADDR_WIDTH+1){1'b0}};
+            rptr <= {(ADDR_WIDTH+1){1'b0}};
+            rptr_gray <= {(ADDR_WIDTH+1){1'b0}};
         end else begin
             rbin <= rbin_next;
             rptr <= rbin_next;

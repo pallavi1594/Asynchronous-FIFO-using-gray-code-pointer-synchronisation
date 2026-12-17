@@ -1,10 +1,10 @@
 # Asynchronous FIFO Design
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![SystemVerilog](https://img.shields.io/badge/language-SystemVerilog-orange.svg)
+![Verilog](https://img.shields.io/badge/language-Verilog--2005-orange.svg)
 ![Status](https://img.shields.io/badge/status-simulation%20%26%20FPGA%20timing%20verified-green.svg)
 
-A parameterizable **asynchronous FIFO** in SystemVerilog for passing data safely between two unrelated clock domains. It follows Clifford Cummings' FIFO1 design (SNUG 2002, Rev 1.3) and extends it to **any FIFO depth**: power-of-2 depths use Gray-code pointers, and every other depth uses binary pointers with a req/ack handshake, as the paper describes in sections 2.3 and 7.0.
+A parameterizable **asynchronous FIFO** in Verilog-2005 for passing data safely between two unrelated clock domains. It follows Clifford Cummings' FIFO1 design (SNUG 2002, Rev 1.3) and extends it to **any FIFO depth**: power-of-2 depths use Gray-code pointers, and every other depth uses binary pointers with a req/ack handshake, as the paper describes in sections 2.3 and 7.0.
 
 ## Table of Contents
 
@@ -86,7 +86,7 @@ async_fifo (top)
 │   ├── ptr_handshake_sync (u_hs_r2w)  read pointer  → wclk domain
 │   └── ptr_handshake_sync (u_hs_w2r)  write pointer → rclk domain
 │       └── sync_bit       req / ack synchronizers
-├── fill-level, almost-full/empty and sticky error logic (in async_fifo.sv)
+├── fill-level, almost-full/empty and sticky error logic (in async_fifo.v)
 └── fifomem                DEPTH-word storage
 ```
 
@@ -158,7 +158,7 @@ async_fifo (top)
 
 ### Instantiation
 
-```systemverilog
+```verilog
 async_fifo #(
     .DATA_WIDTH (8),
     .DEPTH      (16),      // any depth >= 2
@@ -192,11 +192,11 @@ async_fifo #(
 
 A word is accepted on any `wclk` edge where `winc = 1` and `wfull = 0`. Keep `wr_data` stable until it has been accepted:
 
-```systemverilog
+```verilog
 wire wr_accept = wr_valid & ~fifo_full;   // drive winc with this
 
-always_ff @(posedge write_clk or negedge write_rst_n)
-    if (!write_rst_n)   wr_count <= '0;
+always @(posedge write_clk or negedge write_rst_n)
+    if (!write_rst_n)   wr_count <= 0;
     else if (wr_accept) wr_count <= wr_count + 1;   // e.g. next data word
 ```
 
@@ -206,10 +206,10 @@ always_ff @(posedge write_clk or negedge write_rst_n)
 
 `rdata` is valid whenever `rempty = 0`. Use the word, then pop it with `rinc`:
 
-```systemverilog
+```verilog
 wire rd_accept = rd_ready & ~fifo_empty;  // drive rinc with this
 
-always_ff @(posedge read_clk)
+always @(posedge read_clk)
     if (rd_accept)
         captured <= rd_data;              // rd_data is valid in the SAME cycle
 ```
@@ -232,7 +232,7 @@ The run ends with a line such as
 
 ### Full regression (Icarus Verilog 12+)
 
-Needs a bash shell (Linux, macOS, WSL or Git Bash) and Icarus Verilog 12 or newer:
+Needs a bash shell (Linux, macOS, WSL or Git Bash) and Icarus Verilog 12 or newer. The RTL and testbench compile in strict Verilog-2005 mode (`iverilog -g2005`):
 
 ```bash
 cd sim
@@ -243,7 +243,7 @@ It runs all 144 configurations and ends with `ALL CONFIGURATIONS PASSED`.
 
 ## Verification
 
-### Self-checking testbench: `sim/async_fifo_depth_tb.sv`
+### Self-checking testbench: `sim/async_fifo_depth_tb.v`
 
 A self-checking scoreboard verifies every word for order and value. It also checks for overflow and underflow, checks that exactly `DEPTH` words fit, and runs six random rate mixes. On every clock it also checks:
 
@@ -333,24 +333,24 @@ Asynchronous-FIFO-using-gray-code-pointer-synchronisation/
 ├── docs/
 │   └── architecture.md          design explanation, measured timing, pitfalls
 ├── rtl/
-│   ├── async_fifo.sv            top level, selects the pointer style
-│   ├── fifomem.sv               FIFO storage
-│   ├── wptr_full.sv             Gray style: write pointer + full
-│   ├── rptr_empty.sv            Gray style: read pointer + empty
-│   ├── sync_r2w.sv              Gray style: read → write synchronizer
-│   ├── sync_w2r.sv              Gray style: write → read synchronizer
-│   ├── wptr_full_bin.sv         handshake style: write pointer + full
-│   ├── rptr_empty_bin.sv        handshake style: read pointer + empty
-│   ├── ptr_handshake_sync.sv    handshake style: pointer transfer
-│   ├── sync_bit.sv              single-bit synchronizer
-│   └── reset_sync.sv            reset synchronizer (async assert, sync release)
+│   ├── async_fifo.v            top level, selects the pointer style
+│   ├── fifomem.v               FIFO storage
+│   ├── wptr_full.v             Gray style: write pointer + full
+│   ├── rptr_empty.v            Gray style: read pointer + empty
+│   ├── sync_r2w.v              Gray style: read → write synchronizer
+│   ├── sync_w2r.v              Gray style: write → read synchronizer
+│   ├── wptr_full_bin.v         handshake style: write pointer + full
+│   ├── rptr_empty_bin.v        handshake style: read pointer + empty
+│   ├── ptr_handshake_sync.v    handshake style: pointer transfer
+│   ├── sync_bit.v              single-bit synchronizer
+│   └── reset_sync.v            reset synchronizer (async assert, sync release)
 ├── constraints/
 │   ├── async_fifo_clocks.xdc
 │   ├── async_fifo_cdc_gray.xdc
 │   ├── async_fifo_cdc_waivers.xdc
 │   └── async_fifo_cdc_handshake.xdc
 └── sim/
-    ├── async_fifo_depth_tb.sv   self-checking testbench (all features)
+    ├── async_fifo_depth_tb.v   self-checking testbench (all features)
     └── run_depth_regression.sh  Icarus regression script
 ```
 

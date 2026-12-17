@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 //==============================================================================
-// File: fifomem.sv
+// File: fifomem.v
 // Description: Dual-port RAM for FIFO storage
 //==============================================================================
 
@@ -36,7 +36,7 @@ module fifomem #(
     integer i;
     initial begin
         for (i = 0; i < DEPTH; i = i + 1)
-            mem[i] = '0;
+            mem[i] = {DATA_WIDTH{1'b0}};
     end
 
 endmodule

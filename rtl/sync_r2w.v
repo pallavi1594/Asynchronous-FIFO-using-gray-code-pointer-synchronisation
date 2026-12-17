@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 //==============================================================================
-// File: sync_r2w.sv
+// File: sync_r2w.v
 // Description: Synchronizes the Gray-coded read pointer into the write clock
 //              domain through exactly SYNC_STAGES flip-flops (paper default: 2).
 //              Contains only flip-flops clocked by wclk (Cummings sec. 6.3/6.4).
@@ -24,7 +24,7 @@ module sync_r2w #(
     always @(posedge wclk or negedge wrst_n) begin
         if (!wrst_n) begin
             for (i = 0; i < SYNC_STAGES; i = i + 1)
-                sync_reg[i] <= '0;
+                sync_reg[i] <= {(ADDR_WIDTH+1){1'b0}};
         end else begin
             sync_reg[0] <= rptr_gray;
             for (i = 1; i < SYNC_STAGES; i = i + 1)

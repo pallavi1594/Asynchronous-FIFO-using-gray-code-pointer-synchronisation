@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 //==============================================================================
-// File: wptr_full_bin.sv
+// File: wptr_full_bin.v
 // Description: Write pointer and full flag for ARBITRARY FIFO depth.
 //              Pointer = {wrap, addr}: addr counts 0..DEPTH-1, and the wrap
 //              bit toggles each time addr rolls over (paper sec. 2.2, Fig. 1,
@@ -27,16 +27,18 @@ module wptr_full_bin #(
     wire [ADDR_WIDTH:0]   wptr_next;
     wire                  wfull_val;
 
+    localparam [ADDR_WIDTH-1:0] LAST_ADDR = DEPTH - 1;
+
     assign waddr = addr;
 
     // Modulo-DEPTH increment with wrap toggle
     assign wptr_next = !inc                              ? wptr :
-                       (addr == ADDR_WIDTH'(DEPTH - 1))  ? {~wrap, {ADDR_WIDTH{1'b0}}} :
+                       (addr == LAST_ADDR)               ? {~wrap, {ADDR_WIDTH{1'b0}}} :
                                                            {wrap, addr + 1'b1};
 
     always @(posedge wclk or negedge wrst_n) begin
         if (!wrst_n)
-            wptr <= '0;
+            wptr <= {(ADDR_WIDTH+1){1'b0}};
         else
             wptr <= wptr_next;
     end

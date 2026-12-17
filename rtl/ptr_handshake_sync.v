@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 //==============================================================================
-// File: ptr_handshake_sync.sv
+// File: ptr_handshake_sync.v
 // Description: Transfers a multi-bit BINARY pointer to another clock domain
 //              using a sampled holding register and a toggle req/ack
 //              handshake (Cummings SNUG 2002, FIFO1 paper, sections 2.3 & 7.0).
@@ -41,7 +41,7 @@ module ptr_handshake_sync #(
 
     always @(posedge src_clk or negedge src_rst_n) begin
         if (!src_rst_n) begin
-            hold <= '0;
+            hold <= {W{1'b0}};
             req  <= 1'b0;
         end else if (ack_sync == req) begin   // previous sample acknowledged
             hold <= src_ptr;
@@ -57,7 +57,7 @@ module ptr_handshake_sync #(
 
     always @(posedge dst_clk or negedge dst_rst_n) begin
         if (!dst_rst_n) begin
-            dst_ptr <= '0;
+            dst_ptr <= {W{1'b0}};
             ack     <= 1'b0;
         end else if (req_sync != ack) begin   // new sample available
             dst_ptr <= hold;                  // 'hold' is stable here

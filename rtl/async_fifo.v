@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 //==============================================================================
-// File: async_fifo.sv
+// File: async_fifo.v
 // Description: Asynchronous FIFO with parametric depth, almost-full /
 //              almost-empty flags, fill levels, sticky overflow / underflow
 //              error flags and optional per-domain reset synchronizers.
@@ -72,17 +72,25 @@ module async_fifo #(
     localparam USE_GRAY = IS_POW2 && (DEPTH >= 4) && (FORCE_HANDSHAKE == 0);
     localparam PW       = ADDR_WIDTH + 1;         // pointer width
 
+    // Verilog-2005 has no elaboration-time $error: an illegal parameter
+    // instantiates a module that does not exist, so elaboration stops with
+    // the module name below as the error message.
     generate
-        if (DEPTH < 2)
-            $error("async_fifo: DEPTH must be >= 2 (got %0d)", DEPTH);
-        if (ADDR_WIDTH != $clog2(DEPTH))
-            $error("async_fifo: ADDR_WIDTH is derived from DEPTH - do not override it");
-        if (SYNC_STAGES < 2)
-            $error("async_fifo: SYNC_STAGES must be >= 2 (got %0d)", SYNC_STAGES);
-        if (ALMOST_FULL_MARGIN < 0 || ALMOST_FULL_MARGIN >= DEPTH)
-            $error("async_fifo: ALMOST_FULL_MARGIN must be 0..DEPTH-1");
-        if (ALMOST_EMPTY_MARGIN < 0 || ALMOST_EMPTY_MARGIN >= DEPTH)
-            $error("async_fifo: ALMOST_EMPTY_MARGIN must be 0..DEPTH-1");
+        if (DEPTH < 2) begin : g_chk_depth
+            ERROR_async_fifo_DEPTH_must_be_at_least_2 u_err ();
+        end
+        if (ADDR_WIDTH != $clog2(DEPTH)) begin : g_chk_aw
+            ERROR_async_fifo_ADDR_WIDTH_is_derived_from_DEPTH_do_not_override u_err ();
+        end
+        if (SYNC_STAGES < 2) begin : g_chk_sync
+            ERROR_async_fifo_SYNC_STAGES_must_be_at_least_2 u_err ();
+        end
+        if (ALMOST_FULL_MARGIN < 0 || ALMOST_FULL_MARGIN >= DEPTH) begin : g_chk_afm
+            ERROR_async_fifo_ALMOST_FULL_MARGIN_must_be_0_to_DEPTH_minus_1 u_err ();
+        end
+        if (ALMOST_EMPTY_MARGIN < 0 || ALMOST_EMPTY_MARGIN >= DEPTH) begin : g_chk_aem
+            ERROR_async_fifo_ALMOST_EMPTY_MARGIN_must_be_0_to_DEPTH_minus_1 u_err ();
+        end
     endgenerate
 
     //--------------------------------------------------------------------------
@@ -307,7 +315,7 @@ module async_fifo #(
 
     always @(posedge wclk or negedge wrst_n_i) begin
         if (!wrst_n_i) begin
-            wfill        <= '0;
+            wfill        <= {PW{1'b0}};
             walmost_full <= 1'b0;
         end else begin
             wfill        <= wfill_next;
@@ -317,7 +325,7 @@ module async_fifo #(
 
     always @(posedge rclk or negedge rrst_n_i) begin
         if (!rrst_n_i) begin
-            rfill         <= '0;
+            rfill         <= {PW{1'b0}};
             ralmost_empty <= 1'b1;
         end else begin
             rfill         <= rfill_next;

@@ -32,7 +32,7 @@ A FIFO passes data from a writer clocked by `wclk` to a reader clocked by `rclk`
 | Power of 2, ≥ 4 | Gray-code pointers through 2-flop synchronizers | §4–6 (FIFO1) |
 | Any other value (or `FORCE_HANDSHAKE = 1`) | Binary pointers through a holding register and req/ack handshake | §2.3, §7.0 |
 
-The style is chosen automatically at elaboration (`generate` blocks `g_gray` and `g_hs` in `async_fifo.sv`).
+The style is chosen automatically at elaboration (`generate` blocks `g_gray` and `g_hs` in `async_fifo.v`).
 
 ## 2. Block diagram
 
@@ -98,12 +98,12 @@ Conversion: `gray = bin ^ (bin >> 1)`.
 
 The pointer modules keep **both** a binary register (`wbin`, `rbin`) and a Gray register (`wptr_gray`, `rptr_gray`), updated together:
 
-```systemverilog
-// wptr_full.sv
+```verilog
+// wptr_full.v
 assign wbin_next  = wbin + (winc & ~wfull);
 assign wgray_next = (wbin_next >> 1) ^ wbin_next;   // binary -> Gray
 always @(posedge wclk or negedge wrst_n)
-    if (!wrst_n) {wbin, wptr_gray} <= '0;
+    if (!wrst_n) {wbin, wptr_gray} <= 0;
     else         {wbin, wptr_gray} <= {wbin_next, wgray_next};
 ```
 
@@ -121,8 +121,8 @@ The reflected Gray code is symmetric: the second half of the sequence is the fir
 
 The MSB **and** the second MSB differ, and all lower bits match. Inverting only the MSB, as you would for binary pointers, fails: `~MSB` of `0000` is `1000`, not `1100` (§5.2, Fig. 6). The correct full test is therefore:
 
-```systemverilog
-// wptr_full.sv: three conditions of paper §5.2 in one comparison
+```verilog
+// wptr_full.v: three conditions of paper §5.2 in one comparison
 assign wfull_val = (wgray_next == {~rptr_gray_sync[ADDR_WIDTH:ADDR_WIDTH-1],
                                     rptr_gray_sync[ADDR_WIDTH-2:0]});
 ```
@@ -133,14 +133,14 @@ This requires `ADDR_WIDTH ≥ 2` (`DEPTH ≥ 4`). Smaller depths use the handsha
 
 When a flip-flop samples a signal that changes inside its setup/hold window, its output can stay between 0 and 1 (metastable) for an unbounded but, with high probability, short time. A second flip-flop on the same clock gives the first one a whole clock period to settle before its value is used.
 
-```systemverilog
-// sync_w2r.sv: exactly SYNC_STAGES flops, all clocked by rclk
+```verilog
+// sync_w2r.v: exactly SYNC_STAGES flops, all clocked by rclk
 (* ASYNC_REG = "TRUE" *) reg [ADDR_WIDTH:0] sync_reg [SYNC_STAGES-1:0];
 always @(posedge rclk or negedge rrst_n)
-    if (!rrst_n) for (i = 0; i < SYNC_STAGES; i++) sync_reg[i] <= '0;
+    if (!rrst_n) for (i = 0; i < SYNC_STAGES; i = i + 1) sync_reg[i] <= 0;
     else begin
         sync_reg[0] <= wptr_gray;                        // may go metastable
-        for (i = 1; i < SYNC_STAGES; i++) sync_reg[i] <= sync_reg[i-1];
+        for (i = 1; i < SYNC_STAGES; i = i + 1) sync_reg[i] <= sync_reg[i-1];
     end
 assign wptr_gray_sync = sync_reg[SYNC_STAGES-1];
 ```
@@ -155,8 +155,8 @@ Because only one Gray bit changes at a time, a metastable first stage can only r
 
 Both flags are **registered** and computed from the **next** pointer value, so they are correct in the same cycle as the pointer update (§5.1, §5.2):
 
-```systemverilog
-// rptr_empty.sv
+```verilog
+// rptr_empty.v
 assign rbin_next  = rbin + (rinc & ~rempty);
 assign rgray_next = (rbin_next >> 1) ^ rbin_next;
 assign rempty_val = (rgray_next == wptr_gray_sync);
@@ -183,8 +183,8 @@ A late clear only holds the writer or reader off for a few extra cycles. Because
 
 A Gray code only has the one-bit-change property over a power-of-2 sequence, so the Gray style needs `DEPTH = 2^n` (§3.2). For other depths the design uses the paper's alternative (§2.3, §7.0):
 
-- **Pointers** are `{wrap, addr}`. `addr` counts `0 … DEPTH-1`, and `wrap` toggles each time it rolls over (`wptr_full_bin.sv`, `rptr_empty_bin.sv`). Full: addresses equal, wrap bits different. Empty: both equal.
-- **Transfer** (`ptr_handshake_sync.sv`): the source copies its pointer into a holding register and toggles `req`. The destination synchronizes `req` (`sync_bit`), captures the holding register, and returns `ack`. The source takes a new sample only after `ack` returns.
+- **Pointers** are `{wrap, addr}`. `addr` counts `0 … DEPTH-1`, and `wrap` toggles each time it rolls over (`wptr_full_bin.v`, `rptr_empty_bin.v`). Full: addresses equal, wrap bits different. Empty: both equal.
+- **Transfer** (`ptr_handshake_sync.v`): the source copies its pointer into a holding register and toggles `req`. The destination synchronizes `req` (`sync_bit`), captures the holding register, and returns `ack`. The source takes a new sample only after `ack` returns.
 
 ```
 source (src_clk)                 destination (dst_clk)
@@ -210,7 +210,7 @@ All four are registered on the same edge as `wfull` / `rempty`, so `wfull == (wf
 
 The FIFO already ignores a write when full and a read when empty. The paper (§3.4) recommends also recording that such an attempt happened, because it indicates a bug in the surrounding logic:
 
-```systemverilog
+```verilog
 always @(posedge wclk or negedge wrst_n_i)
     if (!wrst_n_i)            woverflow <= 1'b0;
     else if (winc && wfull)   woverflow <= 1'b1;   // stays set until reset
@@ -222,12 +222,12 @@ always @(posedge wclk or negedge wrst_n_i)
 
 - `wrst_n` resets the write domain and `rrst_n` the read domain. Assert both together: resetting one side while the other keeps running leaves the pointers inconsistent.
 - Asynchronous reset of the pointers is safe even though many bits change at once, because during reset the FIFO holds no valid data (§5.5).
-- What matters is the **release**: if a reset is released close to a clock edge, some flops may leave reset one cycle later than others. With `RESET_SYNC = 1` (default), `reset_sync.sv` asserts each reset immediately and releases it on its own clock (§5.5, Mills & Cummings). Vivado then times the release as recovery/removal checks, which pass in the implemented design.
+- What matters is the **release**: if a reset is released close to a clock edge, some flops may leave reset one cycle later than others. With `RESET_SYNC = 1` (default), `reset_sync.v` asserts each reset immediately and releases it on its own clock (§5.5, Mills & Cummings). Vivado then times the release as recovery/removal checks, which pass in the implemented design.
 - The FIFO leaves reset `SYNC_STAGES` clock edges after the external reset is released. Writes in that window are ignored.
 
 ## 12. Memory
 
-`fifomem.sv` follows Example 3 of the paper: a synchronous write on `wclk`, gated by `winc && !wfull`, and an asynchronous read `rdata = mem[raddr]`.
+`fifomem.v` follows Example 3 of the paper: a synchronous write on `wclk`, gated by `winc && !wfull`, and an asynchronous read `rdata = mem[raddr]`.
 
 - On Xilinx FPGAs this maps to **distributed (LUT) RAM** (`RAM32M` / `RAM32X1D` in the Spartan-7 netlist). It is a simple dual-port memory: one write port and one read port.
 - The asynchronous read is what gives first-word fall-through: `rdata` shows the word at `raddr` without a read cycle.

@@ -1,5 +1,5 @@
 //==============================================================================
-// File: async_fifo_depth_tb.sv
+// File: async_fifo_depth_tb.v
 // Description: Self-checking testbench for parametric-depth async_fifo.
 //   - scoreboard checks every word for order and value
 //   - checks no overflow / underflow, and that exactly DEPTH words fit
@@ -132,12 +132,12 @@ module async_fifo_depth_tb;
     integer seed_w = SEED, seed_r = SEED + 7;
 
     always @(negedge wclk) begin
-        winc  <= ($urandom(seed_w) % 100) < wprob;
-        wdata <= $urandom(seed_w);
+        winc  <= ($unsigned($random(seed_w)) % 100) < wprob;
+        wdata <= $random(seed_w);
         seed_w = seed_w + 1;
     end
     always @(negedge rclk) begin
-        rinc  <= ($urandom(seed_r) % 100) < rprob;
+        rinc  <= ($unsigned($random(seed_r)) % 100) < rprob;
         seed_r = seed_r + 1;
     end
 

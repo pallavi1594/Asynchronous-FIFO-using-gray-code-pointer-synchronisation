@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 //==============================================================================
-// File: wptr_full.sv
+// File: wptr_full.v
 // Description: Write pointer and full flag generation with Gray code conversion
 //==============================================================================
 
@@ -29,9 +29,9 @@ module wptr_full #(
     // Write pointer update
     always @(posedge wclk or negedge wrst_n) begin
         if (!wrst_n) begin
-            wbin <= '0;
-            wptr <= '0;
-            wptr_gray <= '0;
+            wbin <= {(ADDR_WIDTH+1){1'b0}};
+            wptr <= {(ADDR_WIDTH+1){1'b0}};
+            wptr_gray <= {(ADDR_WIDTH+1){1'b0}};
         end else begin
             wbin <= wbin_next;
             wptr <= wbin_next;
