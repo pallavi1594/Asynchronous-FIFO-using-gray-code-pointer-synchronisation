@@ -1,0 +1,24 @@
+# Vivado
+.Xil/
+*.jou
+*.log
+*.str
+*.pb
+*.wdb
+*.cache/
+*.hw/
+*.ip_user_files/
+*.runs/
+*.sim/
+*.gen/
+xsim.dir/
+webtalk*
+vivado_pid*
+# ModelSim / Questa
+work/
+transcript
+vsim.wlf
+*.wlf
+# Icarus
+*.vvp
+*.vcd
