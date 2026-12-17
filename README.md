@@ -200,7 +200,7 @@ always @(posedge write_clk or negedge write_rst_n)
     else if (wr_accept) wr_count <= wr_count + 1;   // e.g. next data word
 ```
 
-> Don't register `winc` from last cycle's `wfull`. If `wfull` rises in the same cycle, the FIFO ignores the write and the word is lost.
+> The FIFO ignores any write made while `wfull` = 1 (it never corrupts itself). `winc` may come from a register, as the paper's Rev 1.2 intends, but then the sender must keep the word until a clock edge where `wfull` was 0, otherwise that word is not stored. `woverflow` records any such dropped write.
 
 ### Read side (first-word fall-through)
 

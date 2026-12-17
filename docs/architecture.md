@@ -19,7 +19,8 @@ This document explains how the FIFO in this repository works and why it is safe 
 13. [Measured timing](#13-measured-timing)
 14. [CDC constraints](#14-cdc-constraints)
 15. [Common pitfalls](#15-common-pitfalls)
-16. [References](#16-references)
+16. [Differences from the paper](#16-differences-from-the-paper)
+17. [References](#17-references)
 
 ---
 
@@ -174,17 +175,19 @@ always @(posedge rclk or negedge rrst_n)
 
 **Pessimistic flags (§5.4).**
 
-- `wfull` asserts **exactly on time**: the writer compares its own up-to-date pointer with the read pointer. It **clears late**: after a read, the new read pointer needs two `wclk` edges to arrive, plus one for the registered flag.
+- `wfull` asserts **on time**: the writer compares its own up-to-date pointer with the read pointer. It **clears late**: after a read, the new read pointer needs two `wclk` edges to arrive, plus one for the registered flag.
+- If a read happens in the same moment the FIFO fills, `wfull` may even be set *slightly early*, because that read has not yet reached the write side. The paper (§5.4.1) notes this is also pessimistic and not a design problem.
 - `rempty` behaves the same way in the read domain.
 
 A late clear only holds the writer or reader off for a few extra cycles. Because a flag can never clear early, the FIFO can never overflow or underflow. The capacity is still exactly `DEPTH` words (checked in the testbench).
 
 ## 8. Arbitrary depth: the handshake style
 
-A Gray code only has the one-bit-change property over a power-of-2 sequence, so the Gray style needs `DEPTH = 2^n` (§3.2). For other depths the design uses the paper's alternative (§2.3, §7.0):
+The standard Gray code used here only works for power-of-2 sequences. Even-length Gray codes exist but are not simple to convert, and odd-length ones do not exist at all, so the paper's Gray style is limited to `DEPTH = 2^n` (§3.2). For other depths the design uses the paper's alternative (§2.3, §7.0):
 
 - **Pointers** are `{wrap, addr}`. `addr` counts `0 … DEPTH-1`, and `wrap` toggles each time it rolls over (`wptr_full_bin.v`, `rptr_empty_bin.v`). Full: addresses equal, wrap bits different. Empty: both equal.
 - **Transfer** (`ptr_handshake_sync.v`): the source copies its pointer into a holding register and toggles `req`. The destination synchronizes `req` (`sync_bit`), captures the holding register, and returns `ack`. The source takes a new sample only after `ack` returns.
+- **Handshake flavour:** §2.3 describes a ready/acknowledge handshake in which the sender clears *ready* after the acknowledge and then re-samples. This design uses the equivalent *toggle* (two-phase) form: each new sample flips `req`, and each capture flips `ack`. It needs the same synchronizers (2 flops for `req`, 2 for `ack`) and keeps the paper's key rule: the held value never changes until its acknowledge has returned.
 
 ```
 source (src_clk)                 destination (dst_clk)
@@ -198,7 +201,7 @@ Because `hold` never changes while it is being captured, it does not need to be 
 
 ## 9. Fill levels and almost-full / almost-empty
 
-The paper suggests almost-full/almost-empty but does not implement them. Its suggestion is binary arithmetic on the pointers (§5.6), which style #2 makes easy because binary pointers are already available (§4).
+The paper describes almost-full/almost-empty but leaves them out of its RTL (§5.6). Its sketch adds a second, registered pointer (`wptr + 4`), converts the synchronized other pointer to binary, subtracts, and sets the flag when the difference is small. It also notes that style #2's binary pointers make this kind of arithmetic easier (§4, §7.0). This design uses the same idea in a slightly simpler form: it subtracts the two binary pointers directly and compares the result with a configurable margin, so no extra `+4` register is needed.
 
 - `wfill` = words stored as seen by the writer: `wptr_next − rptr_seen`. In the Gray style, `rptr_seen = gray2bin(rptr_gray_sync)`. In the handshake style it is the modulo-`DEPTH` difference of the `{wrap, addr}` pointers.
 - `rfill` = words stored as seen by the reader: `wptr_seen − rptr_next`.
@@ -282,11 +285,29 @@ Implemented on Spartan-7: bus skew 0.825 ns and 0.755 ns against a 10 ns limit. 
 | Full test by inverting only the MSB | Wrong for reflected Gray code | MSB **and** 2nd MSB inverted |
 | Combinational full/empty from current pointers | One cycle late, and glitchy outputs | Registered flags from the next pointer |
 | Clock groups or false paths on the pointer buses | The tool may route the bits with any skew | Max delay + bus skew, no clock groups |
-| Registering `winc` from last cycle's `!wfull` | The write is silently dropped when full rises in the same cycle | Drive `winc = valid & ~wfull` and hold the data until it is accepted |
+| Assuming a write was accepted without checking `wfull` | The FIFO ignores a write while full (memory and pointer are both gated, paper Rev 1.2), so the word is not stored | `winc` may come straight from a register, as Rev 1.2 intends, but the sender must keep the word until it sees `wfull = 0` on the accepting edge, or drive `winc = valid & ~wfull`. `woverflow` flags any dropped write |
 | Releasing reset asynchronously | Flops leave reset on different cycles | `reset_sync`: asynchronous assert, synchronous release |
 | Trusting RTL simulation for CDC | RTL simulation cannot show metastability | Constraints, `report_cdc`, and in future a hardware test |
 
-## 16. References
+## 16. Differences from the paper
+
+The Gray-style core follows the paper's FIFO1 code (Examples 2–7). These are the deliberate differences:
+
+| Topic | Paper | This design | Why |
+|---|---|---|---|
+| Module / parameter names | `fifo1`, `DSIZE`, `ASIZE`, `rq2_wptr`, `wq2_rptr` | `async_fifo`, `DATA_WIDTH`, `ADDR_WIDTH` (from `DEPTH`), `wptr_gray_sync`, `rptr_gray_sync` | Descriptive names; behaviour unchanged |
+| Instance names | Same as the module names (§6.1) | `u_` prefix (`u_wptr_full`, …) | Common FPGA convention; the constraint files rely on these names |
+| Synchronizer depth | Fixed 2 flops (§5.1, §6.3–6.4) | `SYNC_STAGES`, default 2 | Allows 3 stages for very fast clocks; default matches the paper |
+| Static timing of the crossings | Set false paths on all `r*` / `w*` signals (§6.3–6.4) | `set_max_delay -datapath_only` + `set_bus_skew` on each Gray bus | A plain false path lets the tool route the Gray bits with any delay and skew. Modern FPGA practice bounds both, which keeps the one-bit-change guarantee true after routing |
+| FIFO depth | Power of 2 (§3.2) | Any `DEPTH ≥ 2`, via the binary handshake of §2.3 / §7.0 | Uses the paper's own alternative for non-power-of-2 depths |
+| Handshake form | Ready/acknowledge with ready cleared and re-sampled (§2.3) | Toggle (two-phase) req/ack | Equivalent safety, fewer states |
+| Almost-full / almost-empty | Described, not implemented; sketch uses a registered `wptr + 4` (§5.6) | Implemented as a direct binary difference with configurable margins | Same principle, configurable, no extra pointer register |
+| Overflow / underflow flags | Suggested (§3.4), not in the RTL | Implemented: `woverflow`, `runderflow` | As the paper recommends for a "safe, general purpose FIFO" |
+| Reset release | Assumed to be synchronized outside the FIFO (§5.5, ref. [2]) | Optional internal `reset_sync` (`RESET_SYNC = 1`) | Makes the FIFO safe to drop into a design without extra reset logic |
+| Memory | `ifdef VENDORRAM` option for an instantiated RAM (§6.2) | Behavioural RAM only (LUT RAM on FPGA) | Vendor/block-RAM option is future work |
+| Verification | Behavioural reference model `beh_fifo` (§2.4); gate-level simulation with back-annotation suggested (§8.0) | Self-checking scoreboard plus per-clock flag invariants over 144 configurations; post-route STA and `report_cdc` in Vivado | Checks data and every flag on every clock; gate-level simulation not done |
+
+## 17. References
 
 1. C. E. Cummings, "Simulation and Synthesis Techniques for Asynchronous FIFO Design," SNUG San Jose 2002, Rev 1.3.
 2. C. E. Cummings and D. Mills, "Synchronous Resets? Asynchronous Resets? I am so confused! How will I ever know which to use?," SNUG San Jose 2002.
